@@ -138,6 +138,25 @@ module tb_filter_core_rgb;
             win[i][7:0] = (i + 1) * 10;
         test(3'b001, 24'hC80032, "blur: each channel filtered alone");
 
+        // 5. emboss of a flat area keeps every channel as it was
+        fill_all(24'h6400FF);
+        test(3'b100, 24'h6400FF, "emboss flat: channels stay separate");
+
+        // 6. motion blur: red has a horizontal 0/100/200 ramp (-> 100),
+        //    green has bright top and bottom rows (ignored -> 0), blue flat 30
+        fill_all({8'd0, 8'd0, 8'd30});
+        win[1][23:16] = 8'd100; win[4][23:16] = 8'd100; win[7][23:16] = 8'd100;
+        win[2][23:16] = 8'd200; win[5][23:16] = 8'd200; win[8][23:16] = 8'd200;
+        win[0][15:8] = 8'd255; win[1][15:8] = 8'd255; win[2][15:8] = 8'd255;
+        win[6][15:8] = 8'd255; win[7][15:8] = 8'd255; win[8][15:8] = 8'd255;
+        test(3'b101, 24'h64001E, "motion blur: each channel filtered alone");
+
+        // 7. a bright dot in green only: Laplacian finds it in green,
+        //    flat red and blue go black
+        fill_all({8'd50, 8'd0, 8'd50});
+        win[4][15:8] = 8'd100;
+        test(3'b110, 24'h00FF00, "laplacian: dot in green only");
+
         $display("");
         $display("tb_filter_core_rgb: %0d passed, %0d failed", passes, fails);
         $stop;
