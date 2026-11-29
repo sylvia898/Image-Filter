@@ -1,5 +1,5 @@
 // tb_filter_core: tests filter_core + kernel_table for every filter
-// (identity, blur, Sobel, sharpen, custom, unused setting).
+// (identity, blur, Sobel, sharpen, emboss, motion blur, Laplacian, custom).
 // Each test prints PASS or FAIL in the transcript, with a total at the end.
 
 module tb_filter_core;
@@ -209,23 +209,72 @@ module tb_filter_core;
         win[4] = 8'd0;
         test(3'b011, 8'd0,   "sharpen: dark centre -> 0 (clamp)");
 
-        // ---------------- custom (100) ----------------
-        set_custom(1, 1, 1, 1, 1, 1, 1, 1, 1, 0);
-        fill_all(8'd10);
-        test(3'b100, 8'd90,  "custom: all 1s, shift 0 -> 9 x 10");
-        set_custom(1, 1, 1, 1, 8, 1, 1, 1, 1, 4);
+        // ---------------- emboss (100) ----------------
+        // -2 -1 0 / -1 1 1 / 0 1 2, weights sum to 1 -> shift 0
+        // columns add up to -3 / 1 / 3, and so do rows
         fill_all(8'd100);
-        test(3'b100, 8'd100, "custom: sum 16, shift 4 -> 100");
-        set_custom(-1, -1, -1, -1, 8, -1, -1, -1, -1, 0);
+        test(3'b100, 8'd100, "emboss: flat 100 stays 100");
+        fill_columns(8'd100, 8'd100, 8'd110);
+        test(3'b100, 8'd130, "emboss: brighter right -> 130");
+        fill_columns(8'd110, 8'd100, 8'd100);
+        test(3'b100, 8'd70,  "emboss: brighter left -> 70");
+        fill_rows(8'd100, 8'd100, 8'd110);
+        test(3'b100, 8'd130, "emboss: brighter bottom -> 130");
+        fill_gradient;
+        test(3'b100, 8'd255, "emboss: gradient 290 -> 255 (clamp)");
+        fill_columns(8'd255, 8'd0, 8'd0);
+        test(3'b100, 8'd0,   "emboss: bright left edge -> 0 (clamp)");
+
+        // ---------------- horizontal motion blur (101) ----------------
+        // 0 0 0 / 1 2 1 / 0 0 0, weights sum to 4 -> shift 2
         fill_all(8'd100);
-        test(3'b100, 8'd0,   "custom: edge detect, flat -> 0");
+        test(3'b101, 8'd100, "motion blur: flat 100 stays 100");
+        fill_columns(8'd0, 8'd100, 8'd200);
+        test(3'b101, 8'd100, "motion blur: 0/100/200 columns -> 100");
+        fill_columns(8'd0, 8'd0, 8'd200);
+        test(3'b101, 8'd50,  "motion blur: bright right column -> 50");
+        fill_rows(8'd255, 8'd0, 8'd255);
+        test(3'b101, 8'd0,   "motion blur: top/bottom rows ignored");
+        fill_gradient;
+        test(3'b101, 8'd50,  "motion blur: gradient -> 50");
+        fill_all(8'd255);
+        test(3'b101, 8'd255, "motion blur: flat 255 stays 255");
+
+        // ---------------- Laplacian edge (110) ----------------
+        // -1 -1 -1 / -1 8 -1 / -1 -1 -1, weights sum to 0 -> shift 0
+        fill_all(8'd100);
+        test(3'b110, 8'd0,   "laplacian: flat area is black");
         fill_all(8'd0);
         win[4] = 8'd100;
-        test(3'b100, 8'd255, "custom: edge detect, bright dot");
-
-        // ---------------- unused setting (101) ----------------
+        test(3'b110, 8'd255, "laplacian: bright dot -> 255");
         fill_all(8'd100);
-        test(3'b101, 8'd0,   "unused 101: all weights 0 -> 0");
+        win[4] = 8'd110;
+        test(3'b110, 8'd80,  "laplacian: slightly bright centre -> 80");
+        fill_all(8'd100);
+        win[4] = 8'd0;
+        test(3'b110, 8'd0,   "laplacian: dark dot -> 0 (clamp)");
+        fill_gradient;
+        test(3'b110, 8'd0,   "laplacian: straight gradient -> 0");
+
+        // ---------------- custom (111) ----------------
+        set_custom(1, 1, 1, 1, 1, 1, 1, 1, 1, 0);
+        fill_all(8'd10);
+        test(3'b111, 8'd90,  "custom: all 1s, shift 0 -> 9 x 10");
+        set_custom(1, 1, 1, 1, 8, 1, 1, 1, 1, 4);
+        fill_all(8'd100);
+        test(3'b111, 8'd100, "custom: sum 16, shift 4 -> 100");
+        set_custom(-1, -1, -1, -1, 8, -1, -1, -1, -1, 0);
+        fill_all(8'd100);
+        test(3'b111, 8'd0,   "custom: edge detect, flat -> 0");
+        fill_all(8'd0);
+        win[4] = 8'd100;
+        test(3'b111, 8'd255, "custom: edge detect, bright dot");
+
+        // custom weights must only be used on 111, never on the presets
+        set_custom(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        fill_all(8'd100);
+        test(3'b100, 8'd100, "emboss ignores custom weights");
+        test(3'b101, 8'd100, "motion blur ignores custom weights");
 
         $display("");
         $display("tb_filter_core: %0d passed, %0d failed", passes, fails);
