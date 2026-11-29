@@ -1,5 +1,5 @@
 module kernel_table (
-    input [2:0] filter_select, // SW[2:0]: 000 identity, 001 blur, 010 Sobel (M2), 011 sharpen (M2), 100 custom (M2)
+    input [2:0] filter_select, // SW[2:0]: 000 identity, 001 blur, 010 Sobel, 011 sharpen, 100 emboss, 101 motion blur, 110 Laplacian, 111 custom
     input [3:0] k,
     input signed [7:0] custom_weight, // from weight_entry: user's weight for square k
     input [3:0] custom_shift,         // from weight_entry: user's shift
