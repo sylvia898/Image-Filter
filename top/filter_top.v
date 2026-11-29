@@ -10,6 +10,9 @@ module filter_top (CLOCK_50, SW, KEY, HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, PS2_CL
     output VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK;
 
     wire resetn = KEY[0];
+    // SW[2:0] picks the filter (see kernel_table):
+    //   000 identity     001 blur          010 Sobel         011 sharpen
+    //   100 emboss       101 motion blur   110 Laplacian     111 custom (keyboard)
     wire [2:0] filter_sel = SW[2:0];
 
     // ---------------- wires between the parts ----------------
