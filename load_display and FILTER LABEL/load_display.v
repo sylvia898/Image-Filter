@@ -33,7 +33,7 @@ module load_display(CLOCK_50, KEY, VGA_R, VGA_G, VGA_B, VGA_HS, VGA_VS, VGA_BLAN
 	
 	image_rom IR(CLOCK_50, rom_address, colour);
 	
-	neighbourhood_reader NR (CLOCK_50, resetn, SW[2:0], filter_valid, colour, filter_result, x, y, rom_address, k, win_start, pix_valid, plot, done, vga_colour, filter_pix);
+	neighbourhood_reader NR (CLOCK_50, resetn, SW[2:0], weights_changed, filter_valid, colour, filter_result, x, y, rom_address, k, win_start, pix_valid, plot, done, vga_colour, filter_pix);
 	
 	wire signed [7:0] custom_weight, signed_number;
 	wire [3:0] custom_shift, entry;
@@ -55,7 +55,7 @@ module load_display(CLOCK_50, KEY, VGA_R, VGA_G, VGA_B, VGA_HS, VGA_VS, VGA_BLAN
 	wire [7:0] label_y;
 	wire [23:0] label_colour;
 
-	filter_label_overlay FLO (CLOCK_50, resetn, done, SW[2:0], label_active, label_plot, label_x, label_y, label_colour);
+	filter_label_overlay FLO (CLOCK_50, resetn, done, SW[2:0], weights_changed, label_active, label_plot, label_x, label_y, label_colour);
 
 	wire [23:0] mux_colour = label_active ? label_colour : vga_colour;
 	wire [8:0] mux_x = label_active ? label_x : x;
@@ -125,8 +125,8 @@ endmodule
 
 // ------------------------------------------------------------------------
 
-module neighbourhood_reader (clock, resetn, filter_select, filter_valid, rom_data, filter_result, x, y, rom_address, k, win_start, pix_valid, plot, done, vga_colour, filter_pix);
-	input clock, resetn, filter_valid;
+module neighbourhood_reader (clock, resetn, filter_select, weights_changed, filter_valid, rom_data, filter_result, x, y, rom_address, k, win_start, pix_valid, plot, done, vga_colour, filter_pix);
+	input clock, resetn, filter_valid, weights_changed;
 	input [23:0] rom_data, filter_result;
 	input [2:0] filter_select;
 	output reg [8:0] x;
@@ -216,10 +216,10 @@ module neighbourhood_reader (clock, resetn, filter_select, filter_valid, rom_dat
 		pix_valid = 0;
 		plot = 0;
 		done = 0;
-		rom_address = (y*320 + x);
+		rom_address = (y*WIDTH + x);
 		vga_colour = rom_data;
 		
-		if (filter_changed) begin
+		if (filter_changed || weights_changed) begin
 			next_state = S_CHECK;
 		end
 		else begin
@@ -231,11 +231,11 @@ module neighbourhood_reader (clock, resetn, filter_select, filter_valid, rom_dat
 						next_state = S_WIN_START;
 				end
 				S_BORD_ADDR: begin
-					rom_address = (y*320 + x);
+					rom_address = (y*WIDTH + x);
 					next_state  = S_BORD_WAIT;
 				end
 				S_BORD_WAIT: begin
-					rom_address = (y*320 + x);
+					rom_address = (y*WIDTH + x);
 					next_state  = S_BORD_PLOT;
 				end
 				S_BORD_PLOT: begin
@@ -248,15 +248,15 @@ module neighbourhood_reader (clock, resetn, filter_select, filter_valid, rom_dat
 					next_state = S_NEIGH_ADDR;
 				end
 				S_NEIGH_ADDR: begin
-					rom_address = (neighbour_y*320 + neighbour_x);
+					rom_address = (neighbour_y*WIDTH + neighbour_x);
 					next_state  = S_NEIGH_WAIT;
 				end
 				S_NEIGH_WAIT: begin
-					rom_address = (neighbour_y*320 + neighbour_x);
+					rom_address = (neighbour_y*WIDTH + neighbour_x);
 					next_state  = S_NEIGH_FEED;
 				end
 				S_NEIGH_FEED: begin
-					rom_address = (neighbour_y*320 + neighbour_x);
+					rom_address = (neighbour_y*WIDTH + neighbour_x);
 					pix_valid = 1;
 					if (k == 4'd8)
 						next_state = S_FILT_WAIT;
@@ -291,7 +291,7 @@ module neighbourhood_reader (clock, resetn, filter_select, filter_valid, rom_dat
 	end
 	
 	always@(posedge clock) begin
-		if (!resetn || filter_changed) begin
+		if (!resetn || filter_changed || weights_changed) begin
 			state <= S_CHECK;
 			prev_filter_select <= filter_select;
 			x <= 0;
@@ -326,8 +326,8 @@ endmodule
 
 // ------------------------------------------------------------------------
 
-module filter_label_overlay (clock, resetn, done, filter_select, label_active, label_plot, label_x, label_y, label_colour);
-	input clock, resetn, done;
+module filter_label_overlay (clock, resetn, done, filter_select, weights_changed, label_active, label_plot, label_x, label_y, label_colour);
+	input clock, resetn, done, weights_changed;
 	input [2:0] filter_select;
 	output reg label_active, label_plot;
 	output reg [8:0] label_x;
@@ -419,7 +419,7 @@ module filter_label_overlay (clock, resetn, done, filter_select, label_active, l
 	wire text_pixel_on = in_txt_bounds && (glyph_x < 3'd5) && font_row_bits[4'd4 - glyph_x];
 
 	always @(posedge clock) begin
-		if (!resetn || (filter_select != prev_filter)) begin
+		if (!resetn || (filter_select != prev_filter || weights_changed)) begin
 			state <= L_WAIT_IMG;
 			prev_filter <= filter_select;
 			label_active <= 0;
